@@ -823,7 +823,7 @@ GT5 2.11 is prefered over 2.17 due to 2.12<->2.17 having no extra content, and m
 | academy                |    ❌    | N/A                                                                              |
 | boot                   |    ✔️    | Boot Project (logic is in bootstrap scripts)                                     |
 | concept                |    ❌    | N/A                                                                              |
-| config                 |    ❌    | N/A                                                                              |
+| config                 |    ✔️    | Boot Configurations                                                              |
 | cursor                 |    ✔️    | N/A                                                                              |
 | demo_movie             |    ❌    | N/A                                                                              |
 | dialog                 |    ✔️    | Dialog/prompt handlers                                                           |
@@ -846,8 +846,8 @@ GT5 2.11 is prefered over 2.17 due to 2.12<->2.17 having no extra content, and m
 | play_movie             |    ❌    | N/A                                                                              |
 | race                   |    ✔️    | Main race logic                                                                  |
 | race_*                 |    ❌    | Plugins for each game mode (sits on top of `race`)                               |
-| ranking                |    ❌    | N/A                                                                              |
-| rcvtst                 |    ❌    | N/A                                                                              |
+| ranking                |    ✔️    | Online rankings Menu                                                             |
+| rcvtst                 |    ✔️    | Leftover tests for PSP car receiving                                             |
 | setting                |    ✔️    | Car Settings/Tuning                                                              |
 | ui_kit                 |    ❌    | N/A                                                                              |
 | user_profile           |    ❌    | N/A                                                                              |
