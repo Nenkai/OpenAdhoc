@@ -5,8 +5,6 @@
 // SPDX-FileNotice: AI usage and consumption is prohibited. See AGENTS.md for policy.
 //---------------------------------------------------------------------------------------
 
-
-
 module main::RankingConfig
 {
     static is_overall_selectable = false;

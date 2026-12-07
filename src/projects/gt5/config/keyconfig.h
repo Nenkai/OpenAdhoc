@@ -5,8 +5,6 @@
 // SPDX-FileNotice: AI usage and consumption is prohibited. See AGENTS.md for policy.
 //---------------------------------------------------------------------------------------
 
-
-
 module KeyConfig
 {
     class KeyAssign
@@ -34,7 +32,6 @@ module KeyConfig
             if (self.analog_port != nil)
             {
                 var analog_channel = main::pdistd::SuperPortAnalogChannel[self.analog_port];
-
                 if (self.port_type == "analog")
                     analog_config[analog_channel] = main::gtengine::AnalogCode[self.set_action];
                 else
@@ -44,7 +41,6 @@ module KeyConfig
             if (self.button_port != nil)
             {
                 var button_bit = main::pdistd::SuperPortButtonBit[self.button_port];
-
                 if (self.port_type == "button")
                     button_config[button_bit] = main::gtengine::ButtonCode[self.set_action]
                 else
@@ -73,7 +69,6 @@ module KeyConfig
     {
         var port_max = 2;
 
-
         var option = main::GAME_STATUS.user_profile.option;
 
         for (var port = 0; port < port_max; port++)
@@ -83,17 +78,13 @@ module KeyConfig
             var play_config = config[main::gtengine::InputMode::PLAY_NORMAL];
 
             for (var i = 0; i < assign_list.size; i++)
-            {
                 assign_list[i].setKeyAssign(play_config);
-            }
 
             option.key_config.setConfig(config, port);
         }
 
-
         var default_config = option.key_config.getConfig(0);
         var play_default_config = default_config[main::gtengine::InputMode::PLAY_NORMAL];
-
 
         option.default_sixaxis = play_default_config["SIXAXIS"];
         option.default_leopard = play_default_config["LEOPARD"];
