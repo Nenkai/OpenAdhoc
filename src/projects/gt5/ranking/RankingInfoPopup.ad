@@ -1,0 +1,546 @@
+//---------------------------------------------------------------------------------------
+// SPDX-FileCopyrightText: Copyright (C) 2026 Nenkai, OpenAdhoc Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileAttributionText: https://github.com/Nenkai/OpenAdhoc
+// SPDX-FileNotice: AI usage and consumption is prohibited. See AGENTS.md for policy.
+//---------------------------------------------------------------------------------------
+
+module ROOT
+{
+    static sBoardID;
+    static sRstats;
+    static sEntry;
+
+    function open(context, board_id, rstats, entry)
+    {
+        sBoardID = board_id;
+        sRstats = rstats;
+        sEntry = entry;
+        appear(context);
+        context.pushPage(ROOT);
+        context.enterEventLoop();
+    }
+
+    function close(context)
+    {
+        hide(context);
+        context.wait(0.2);
+        context.leaveEventLoop();
+        context.closePage(ROOT);
+    }
+
+    function onRealize(manager)
+    {
+
+    }
+
+    function onInitialize(context)
+    {
+        Pane.init(context, sBoardID, sRstats, sEntry);
+        Pane::Body::SBox::HBox::HBox::PlayerInfo.insensitive = sRstats.special_guest;
+        ROOT.setFocus(Pane::Body::SBox::HBox::HBox::Close);
+    }
+
+    function onFinalize(context)
+    {
+        Pane.terminate(context);
+        sBoardID = nil;
+        sRstats = nil;
+        sEntry = nil;
+    }
+
+    function onCancel(context)
+    {
+        main::sound.play("cancel");
+        close(context);
+
+        return EVENTRESULT_FILTER;
+    }
+
+    function appear(context)
+    {
+        ROOT::ScalarInterpolator.out = true;
+    }
+
+    function hide(context)
+    {
+        ROOT::ScalarInterpolator.out = false;
+    }
+
+    function showProfileIf(context, user_id)
+    {
+        var pdinetwork_user_id = nil;
+        if (user_id == Grim2.getLoginUserId())
+        {
+            pdinetwork_user_id = PDINetwork.getMyUserId();
+        }
+        else
+        {
+            pdinetwork_user_id = PDINetwork.getFriendList(user_id);
+            if (pdinetwork_user_id == nil)
+            {
+                if (NP.initializeLookup())
+                    pdinetwork_user_id = NP.lookupNpId(user_id);
+
+                NP.finalizeLookup();
+            }
+        }
+
+        if (pdinetwork_user_id != nil)
+            UserProfileProject::ProfilePopup.open(context, pdinetwork_user_id);
+        else
+            main::sound.play("disable");
+    }
+
+    function set_balloon_tip(context, widget, key)
+    {
+        var text = context.translate(ROOT, key);
+        if (text != key)
+            ROOT.BalloonTip.set_value(context, widget, text);
+    }
+
+    function reset_balloon_tip(context, widget)
+    {
+        ROOT.BalloonTip.reset_value();
+    }
+}
+
+module ROOT::Pane
+{
+    attribute board_id;
+    attribute rstats;
+    attribute entry;
+
+    method init(context, board_id, rstats, entry)
+    {
+        self.board_id = board_id;
+        self.rstats = rstats;
+        self.entry = entry;
+
+        var user_id = entry['user_id'];
+        var username = getDisplayName(user_id, rstats);
+        var special_guest = false;
+        var tire_f = rstats.front_tire;
+        var tire_r = rstats.rear_tire;
+
+        Title::HBox::label.text = username;
+        Title::HBox::flag.visible = false;
+        if (RankingPopup::sCountryVisible)
+        {
+            Title::HBox::flag.image_path = getFlagImagePath(context, rstats.country_code);
+            Title::HBox::flag.doInitialize(context);
+            Title::HBox::flag.visible = true;
+        }
+
+        var rank_value = entry['rank'];
+        var date_value = "--";
+        {
+            var time = entry['create_time'];
+            if (time != nil)
+            {
+                time = time.toLocal();
+                date_value = main::pdiext::GetDateTimeStringShort(time.getBySecond());
+            }
+        }
+
+        var car_value = main::gtengine::MSpecDB::getCarShortName(rstats.car_code);
+
+        var tm_value = context.translate(ROOT, "TrialSetting", rstats.transmission ? "MANUAL" : "AUTOMATIC");
+        var physics_value = context.translate(ROOT, "TrialSetting", rstats.professional ? "OFF" : "ON");
+        var asm_value = context.translate(ROOT, "TrialSetting", rstats.asm ? "ON" : "OFF");
+        var tcs_value = getLevelString(context, rstats.tcs);
+        var abs_value = rstats.version < 2 ? nil : getLevelString(context, rstats.abs);
+
+        var active_steer_map = [
+            0 : "OFF",
+            1 : "ACTIVE_STEERING_WEAK",
+            2 : "ACTIVE_STEERING_STRONG"
+        ];
+
+        var active_steer_key = active_steer_map[rstats.active_steering];
+        var active_steer_value = rstats.version < 2 || active_steer_key == nil ? nil : context.translate(ROOT, "TrialSetting", active_steer_key);
+        var ftire_value = TireUtil::getName(context, tire_f);
+        var rtire_value = TireUtil::getName(context, tire_r);
+
+        var cont_list = [
+            "TYPE_UNKNOWN", "TYPE_AI", "TYPE_DIGITAL_PAD", "TYPE_ANALOG_STICK", "TYPE_WHEEL200", 
+            "TYPE_WHEEL900_SEQUENTIAL", "TYPE_WHEEL900_H_SHIFT", "TYPE_WHEEL900_H_SHIFT_CLUTCH"
+        ];
+
+        var controller_value = context.translate(ROOT, "SteeringPartName", rstats.controller_type != nil ? cont_list[rstats.controller_type] : "TYPE_UNKNOWN");
+        var fmt = context.translate(ROOT, "InfoRowFormat");
+
+        var info_pairs = [
+            [nil, "LabelOverallRankingProvisional", rank_value],
+            [nil, "DateLabel", date_value],
+            [nil, "CarLabel", car_value],
+            ["TrialSetting", "Transmission", tm_value],
+            ["TrialSetting", "TireFront", ftire_value],
+            ["TrialSetting", "TireRear", rtire_value],
+            ["TrialSetting", "TCSLevel", tcs_value],
+            ["TrialSetting", "SkidRecoveryForce", physics_value],
+            ["TrialSetting", "ActiveSteering", active_steer_value],
+            ["TrialSetting", "ASM", asm_value],
+            ["TrialSetting", "ABSLevel", abs_value],
+            ["SteeringPartName", "TYPE_HEADER", controller_value]
+        ];
+
+        var space = Body::SBox::SBox::TextBox::ScrollClip::space;
+
+        var item = hidden::TextItem.doCopy();
+        var text = "";
+        foreach (var pair in info_pairs)
+        {
+            if (pair[2] != nil)
+            {
+                var label = pair[0] != nil ? context.translate(ROOT, pair[0], pair[1]) : context.translate(ROOT, pair[1]);
+                if (text != "")
+                    text += "\n";
+                text += fmt.build(label, pair[2]);
+            }
+        }
+
+        item.text = text;
+        space.appendChild(context, item);
+
+        var adj = main::menu::MAdjustment();
+        Body::SBox::SBox::TextBox::ScrollClip.v_adjustment = adj;
+        Body::SBox::ScrollBar.adjustment = adj;
+        Body::SBox::SBox::TextBox::ScrollClip.scroll_mode = SCROLL_MODE_MANUAL;
+        Body::SBox::SBox::TextBox::ScrollClip.space.y = 0.0;
+        Body::SBox::SBox::TextBox::ScrollClip.updateGeometry();
+
+        var replay_id = entry['replay_id'];
+        var can_replay = RankingPopup::is_in_replay_rank_limit(entry['rank']) && replay_id != nil && replay_id > 0;
+        var view_enable = RankingPopup::sViewReplayEnable && can_replay;
+        var save_enable = RankingPopup::sSaveReplayEnable && can_replay;
+        var load_ghost_enable = RankingPopup::sLoadGhostEnable && can_replay;
+
+        var composite = Body::SBox::HBox::HBox;
+        composite.ViewReplay.visible = view_enable;
+        composite.SaveReplay.visible = save_enable;
+        composite.LoadGhost.visible = load_ghost_enable;
+    }
+
+    function getLevelString(context, level)
+    {
+        if (level == 0)
+            return context.translate(ROOT, "TrialSetting", "OFF");
+        else
+            return level.toString();
+    }
+
+    method terminate(context)
+    {
+        var space = Body::SBox::SBox::TextBox::ScrollClip::space;
+        space.clearChildren(context);
+        self.board_id = nil;
+        self.rstats = nil;
+        self.entry = nil;
+    }
+
+    function onKeyPress(context, event)
+    {
+        var line_height = hidden::TextItem.line_height;
+        var status = 0;
+        var clip = Body::SBox::SBox::TextBox::ScrollClip;
+        switch (event.keysym)
+        {
+            case CELL_PAD_CTRL_L3_UP:
+                if (clip.manualTargetIncY(line_height))
+                    status = EVENTRESULT_STOP;
+                break;
+
+            case CELL_PAD_CTRL_L3_DOWN:
+                if (clip.manualTargetIncY(-line_height))
+                    status = EVENTRESULT_STOP;
+                break;
+        }
+
+        return status;
+    }
+}
+
+module ROOT::Pane::Body::SBox::HBox::HBox::ViewReplay
+{
+    function onActivate(context)
+    {
+        main::sound.play("ok");
+        hide(context);
+        if (!view_replay_query(context))
+            appear(context);
+
+        return EVENTRESULT_FILTER;
+    }
+
+    function view_replay_query(context)
+    {
+        var user_id = Pane.entry['user_id'];
+        var replay_id = Pane.entry['replay_id'];
+        var name = getDisplayName(user_id, Pane.rstats);
+
+        var res = DialogUtil::openConfirmDialog(context, DIALOG_QUERY, 
+            context.translate(ROOT, "DO_YOU_WATCH_THIS_REPLAY").build(name));
+
+        if (!res)
+            return false;
+
+        var result = main::OnlineRanking::downloadReplayToCache(context, replay_id);
+        if (!result)
+        {
+            DialogUtil::openConfirmDialog(context, DIALOG_ERROR, 
+                context.translate(ROOT, "Network", "RANKING_REPLAY_DOWNLOAD_FAILED"));
+            
+            return false;
+        }
+
+        var replay_path = OnlineRanking::copyCachedReplayFile(replay_id);
+        if (replay_path == nil)
+            return false;
+
+        if (RankingPopup::sViewReplayFunc != nil)
+            return RankingPopup::sViewReplayFunc(context, replay_path);
+
+        return false;
+    }
+}
+
+module ROOT::Pane::Body::SBox::HBox::HBox::SaveReplay
+{
+    function onActivate(context)
+    {
+        main::sound.play("ok");
+        hide(context);
+        if (!save_replay_query(context))
+            appear(context);
+
+        return EVENTRESULT_FILTER;
+    }
+
+    function save_replay_query(context)
+    {
+        LoginUtil::makeSureLogin(context);
+
+        var user_id = Pane.entry['user_id'];
+        var player_name = getDisplayName(user_id, Pane.rstats);
+        var replay_id = Pane.entry['replay_id'];
+
+        var result = DialogUtil::openConfirmDialog(context, DIALOG_QUERY, context.translate(ROOT, "DO_YOU_SAVE_THIS_REPLAY").build(player_name));
+        if (!result)
+            return false;
+
+        result = main::OnlineRanking::downloadReplayToCache(context, replay_id);
+        if (!result)
+        {
+            DialogUtil::openConfirmDialog(context, DIALOG_ERROR, context.translate(ROOT, "Network", "RANKING_REPLAY_DOWNLOAD_FAILED"));   
+            return false;
+        }
+
+        var replay_path = OnlineRanking::copyCachedReplayFile(replay_id);
+        if (replay_path == nil)
+        {
+            DialogUtil::openConfirmDialog(context, DIALOG_ERROR, context.translate(ROOT, "Network", "RANKING_REPLAY_DOWNLOAD_FAILED"));
+            return false;
+        }
+
+        hide(context);
+        context.cursor_visible = false;
+
+        var success = SaveRankingReplayData(context, ROOT, replay_path, [
+            'player' : player_name,
+            'score'  : main::OnlineRanking::MAX_DRIFT_SCORE - Pane.entry['score']
+        ]);
+
+        if (!success)
+            DialogUtil::openConfirmDialog(context, DIALOG_ERROR, context.translate(ROOT, "Network", "RANKING_REPLAY_DOWNLOAD_INVALID"));
+
+        context.cursor_visible = true;
+        appear(context);
+
+        return success;
+    }
+
+    function SaveRankingReplayData(context, root, replay_path, option)
+    {
+        if (!pdistd::Exist(replay_path))
+            return false;
+
+        var header_buf = ORG.getReplayHeaderFromPath(replay_path);
+        if (header_buf == nil)
+            return false;
+
+        var replay_info = main::gtengine::MReplayInfo();
+        if (!replay_info.initialize(header_buf))
+            return false;
+
+        if (replay_info.checkVersion() != main::gtengine::VersionCheckResult::OK)
+            return false;
+
+        UIKitProject::FileSelectRoot.open(context, UIKitProject::FileSelectRoot::REPLAY_SAVE_FROM_RANKING, replay_path);
+
+        return true;
+    }
+}
+
+module ROOT::Pane::Body::SBox::HBox::HBox::LoadGhost
+{
+    function onActivate(context)
+    {
+        if (!main::ORG.canEnterCourse())
+        {
+            main::sound.play("disable");
+            var text = context.translate(ROOT, "QuickMenu", "NOT_READY_TO_START_YET");
+            DialogUtil::openConfirmDialog(context, DialogUtil::OK, text);
+
+            return EVENTRESULT_FILTER;
+        }
+
+        if (!RankingPopup::sLoadGhostEnable)
+            return EVENTRESULT_FILTER;
+
+        main::sound.play("ok");
+        hide(context);
+        if (!load_ghost_query(context))
+            appear(context);
+
+        return EVENTRESULT_FILTER;
+    }
+
+    method onFocusEnter(context)
+    {
+        set_balloon_tip(context, self, "LabelLoadGhost");
+        return EVENTRESULT_CONTINUE;
+    }
+
+    method onFocusLeave(context)
+    {
+        reset_balloon_tip(context, self);
+        return EVENTRESULT_CONTINUE;
+    }
+
+    function load_ghost_query(context)
+    {
+        LoginUtil::makeSureLogin(context);
+
+        var user_id = Pane.entry['user_id'];
+        var player_name = getDisplayName(user_id, Pane.rstats);
+        var replay_id = Pane.entry['replay_id'];
+
+        var result = DialogUtil::openConfirmDialog(context, DIALOG_QUERY, context.translate(ROOT, "DO_YOU_LOAD_THIS_GHOST_REPLAY").build(player_name));
+        if (!result)
+            return false;
+
+        result = main::OnlineRanking::downloadReplayToCache(context, replay_id);
+        if (!result)
+        {
+            DialogUtil::openConfirmDialog(context, DIALOG_ERROR, context.translate(ROOT, "Network", "RANKING_REPLAY_DOWNLOAD_FAILED"));   
+            return false;
+        }
+
+        var replay_path = OnlineRanking::copyCachedReplayFile(replay_id);
+        if (replay_path == nil)
+        {
+            DialogUtil::openConfirmDialog(context, DIALOG_ERROR, context.translate(ROOT, "Network", "RANKING_REPLAY_DOWNLOAD_FAILED"));
+            return false;
+        }
+
+        hide(context);
+
+        var loadghost_replay_path = IO::Path::GetDirName(replay_path) + "/tmp_loadghost_from_ranking.dat";
+        pdistd::RemoveFile(loadghost_replay_path);
+        pdistd::RenameFile(replay_path, loadghost_replay_path);
+
+        var valid = LoadRankingReplayDataAsGhost(context, loadghost_replay_path);
+        if (valid)
+            DialogUtil::openConfirmDialog(context, DIALOG_OK, context.translate(ROOT, "Network", "DOWNLOAD_COPLETED"));
+        else
+            DialogUtil::openConfirmDialog(context, DIALOG_ERROR, context.translate(ROOT, "Network", "RANKING_REPLAY_DOWNLOAD_INVALID"));
+
+        appear(context);
+
+        return valid;
+    }
+
+    function LoadRankingReplayDataAsGhost(context, replay_path)
+    {
+        if (!pdistd::Exist(replay_path))
+            return false;
+
+        var header_buf = ORG.getReplayHeaderFromPath(replay_path);
+        if (header_buf == nil)
+            return false;
+
+        var replay_info = main::gtengine::MReplayInfo();
+        if (!replay_info.initialize(header_buf))
+            return false;
+
+        if (replay_info.checkVersion() != main::gtengine::VersionCheckResult::OK)
+            return false;
+
+        var rp = replay_info.getRaceParameter();
+        if (rp.ghost_type != gtengine::GhostType::FULL)
+            RaceOperator.setLoadGhostFile(0, replay_info, replay_path);
+        else
+            RaceOperator.attachLoadGhostFile(replay_path);
+
+        ORG.setDispGhost(true);
+
+        return true;
+    }
+}
+
+module ROOT::Pane::Body::SBox::HBox::HBox::PlayerInfo
+{
+    method onActivate(context)
+    {
+        var rstats = sRstats;
+        if (rstats.special_guest)
+            return EVENTRESULT_FILTER;
+
+        main::sound.play("ok");
+        hide(context);
+        var entry = sEntry;
+        var user_id = entry['user_id'];
+
+        addProject("user_profile", "UserProfileProject");
+        showProfileIf(context, user_id);
+        appear(context);
+
+        return EVENTRESULT_FILTER;
+    }
+
+    method onFocusEnter(context)
+    {
+        set_balloon_tip(context, self, "LabelPlayerInfo");
+        return EVENTRESULT_CONTINUE;
+    }
+
+    method onFocusLeave(context)
+    {
+        reset_balloon_tip(context, self);
+        return EVENTRESULT_CONTINUE;
+    }
+}
+
+module ROOT::Pane::Body::SBox::HBox::HBox::Close
+{
+    method onActivate(context)
+    {
+        main::sound.play("ok");
+        close(context);
+
+        return EVENTRESULT_FILTER;
+    }
+
+    method onFocusEnter(context)
+    {
+        set_balloon_tip(context, self, "LabelClose");
+        return EVENTRESULT_CONTINUE;
+    }
+
+    method onFocusLeave(context)
+    {
+        reset_balloon_tip(context, self);
+        return EVENTRESULT_CONTINUE;
+    }
+}
